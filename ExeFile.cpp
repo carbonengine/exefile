@@ -344,6 +344,13 @@ bool ConfigurePython( BlueInterface& blue, bool interpreterMode, const std::vect
 	}
 	CCP_LOG( "SetArgv reported exit code %d and message %s", status.exitcode, status.err_msg );
 
+#ifdef _WIN32
+	if( !pythonArgv.empty() )
+	{
+		status = PyConfig_SetString( &config, &config.executable, CcpExecutablePath().c_str() );
+	}
+#endif
+
 	std::vector<std::wstring> pathlist;
 	static std::wstring path;
 
