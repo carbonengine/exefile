@@ -252,24 +252,35 @@ bool BuildConcatenatedPathFromPathlist( const std::vector<std::wstring>& pathlis
 }
 
 // Builds the interpreter's command line: argv[0] as this process received it, followed by every argument after /py,
-// or the whole command line when /py is absent. Each argument is narrowed with CW2A, as runPyMain() did before.
-std::vector<std::string> GetPythonArgv( const CommandLine& commandLine )
+// or the whole command line when /py is absent. Keep Windows arguments wide to preserve the Unicode command line.
+#ifdef _WIN32
+using PythonArgument = std::wstring;
+#else
+using PythonArgument = std::string;
+#endif
+
+std::vector<PythonArgument> GetPythonArgv( const CommandLine& commandLine )
 {
 	auto marker = std::find( commandLine.begin(), commandLine.end(), L"/py" );
 	auto first = marker == commandLine.end() ? commandLine.begin() + 1 : marker + 1;
 
-	std::vector<std::string> pythonArgv{ std::string( CW2A( commandLine.front().c_str() ) ) };
+#ifdef _WIN32
+	std::vector<PythonArgument> pythonArgv{ commandLine.front() };
+	pythonArgv.insert( pythonArgv.end(), first, commandLine.end() );
+#else
+	std::vector<PythonArgument> pythonArgv{ std::string( CW2A( commandLine.front().c_str() ) ) };
 	for( auto it = first; it != commandLine.end(); ++it )
 	{
 		pythonArgv.push_back( std::string( CW2A( it->c_str() ) ) );
 	}
+#endif
 	return pythonArgv;
 }
 
 // Configures and initializes Python. pythonArgv is the interpreter's command line when ExeFile is about to run as
 // the vanilla interpreter, and empty otherwise. Python must only be initialized once: initializing it again would
 // discard this configuration, and reset sys.prefix after site.py has pointed it at a venv.
-bool ConfigurePython( BlueInterface& blue, bool interpreterMode, const std::vector<std::string>& pythonArgv )
+bool ConfigurePython( BlueInterface& blue, bool interpreterMode, const std::vector<PythonArgument>& pythonArgv )
 {
 	// TODO this doesn't seem to work well when mixing Python C extensions
 	// that are built in debug vs. non-debug...
@@ -280,10 +291,10 @@ bool ConfigurePython( BlueInterface& blue, bool interpreterMode, const std::vect
 	PyConfig config;
 	PyStatus status;
 
-	std::vector<char*> argvPointers;
+	std::vector<PythonArgument::value_type*> argvPointers;
 	for( const auto& arg : pythonArgv )
 	{
-		argvPointers.push_back( const_cast<char*>( arg.c_str() ) ); // CPython copies, never writes through these
+		argvPointers.push_back( const_cast<PythonArgument::value_type*>( arg.c_str() ) ); // CPython copies, never writes through these
 	}
 	const auto argc = static_cast<Py_ssize_t>( argvPointers.size() );
 
@@ -304,7 +315,11 @@ bool ConfigurePython( BlueInterface& blue, bool interpreterMode, const std::vect
 	else
 	{
 		// -E, -I, -X utf8 and -X dev are settled at pre-initialization.
+#ifdef _WIN32
+		status = Py_PreInitializeFromArgs( &preConfig, argc, argvPointers.data() );
+#else
 		status = Py_PreInitializeFromBytesArgs( &preConfig, argc, argvPointers.data() );
+#endif
 	}
 	CCP_LOG( "Pre-init reported exit code %d and message %s", status.exitcode, status.err_msg );
 
@@ -340,7 +355,11 @@ bool ConfigurePython( BlueInterface& blue, bool interpreterMode, const std::vect
 	{
 		// CPython parses the interpreter's command line when it reads the configuration, so -c, -m, -W, -O and the
 		// rest take effect in this initialization, and Py_RunMain() runs what they asked for.
+#ifdef _WIN32
+		status = PyConfig_SetArgv( &config, argc, argvPointers.data() );
+#else
 		status = PyConfig_SetBytesArgv( &config, argc, argvPointers.data() );
+#endif
 	}
 	CCP_LOG( "SetArgv reported exit code %d and message %s", status.exitcode, status.err_msg );
 
@@ -620,7 +639,7 @@ int Main(const CommandLine& commandLine, bool isSupportedOS)
 	// When we are going to run as the vanilla interpreter, Python is initialized with the interpreter's command line
 	// up front, and runPyMain() only runs what it asked for.
 	const bool runInterpreter = !blue.IsPackaged() && interpreterMode;
-	std::vector<std::string> pythonArgv;
+	std::vector<PythonArgument> pythonArgv;
 	if( runInterpreter )
 	{
 		pythonArgv = GetPythonArgv( commandLine );
