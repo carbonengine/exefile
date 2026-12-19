@@ -13,28 +13,23 @@ std::wstring GetAppdataFolder()
 
 bool CreateDirectoryRec(const wchar_t* dir)
 {
-    if( CreateDirectoryW(dir, NULL) )
-    {
-        return true;
-    }
-    DWORD err = GetLastError();
-    if( err == ERROR_ALREADY_EXISTS )
-    {
-        return true;
-    }
-    //find the last separator
-    std::wstring full(dir);
-    std::wstring::size_type s = full.find_last_of(L"/\\");
-    if( s != std::wstring::npos )
-    {
-        std::wstring pre = full.substr(0, s);
-        if( !CreateDirectoryRec(pre.c_str()) )
-        {
-            return false;
-        }
-        return !!CreateDirectoryW(dir, NULL);
-    }
-    return false;
+	BOOL created = CreateDirectoryW( dir, nullptr );
+	if( !created && GetLastError() == ERROR_PATH_NOT_FOUND )
+	{
+		std::wstring full( dir );
+		auto separator = full.find_last_of( L"/\\" );
+		if( separator == std::wstring::npos || !CreateDirectoryRec( full.substr( 0, separator ).c_str() ) )
+			return false;
+		created = CreateDirectoryW( dir, nullptr );
+	}
+
+	if( created )
+		return true;
+	if( GetLastError() != ERROR_ALREADY_EXISTS )
+		return false;
+
+	DWORD attributes = GetFileAttributesW( dir );
+	return attributes != INVALID_FILE_ATTRIBUTES && ( attributes & FILE_ATTRIBUTE_DIRECTORY ) != 0;
 }
 
 const std::wstring& GetLogsFolder()

@@ -5,27 +5,23 @@
 
 bool CreateDirectoryRec( const wchar_t* dir )
 {
-	if ( !mkdir( CW2A( dir ), ACCESSPERMS ) )
-    {
-        return true;
-    }
-	if (errno == EEXIST)
-    {
-        return true;
-    }
-	// find the last separator
-	std::wstring full( dir );
-	std::wstring::size_type s = full.find_last_of(L"/\\");
-	if (s != std::wstring::npos)
-    {
-        std::wstring pre = full.substr(0, s);
-        if (!CreateDirectoryRec(pre.c_str()))
-        {
-            return false;
-        }
-        return !mkdir( CW2A( dir ), ACCESSPERMS );
-    }
-    return false;
+	int result = mkdir( CW2A( dir ), ACCESSPERMS );
+	if( result != 0 && errno == ENOENT )
+	{
+		std::wstring full( dir );
+		auto separator = full.find_last_of( L"/\\" );
+		if( separator == std::wstring::npos || !CreateDirectoryRec( full.substr( 0, separator ).c_str() ) )
+			return false;
+		result = mkdir( CW2A( dir ), ACCESSPERMS );
+	}
+
+	if( result == 0 )
+		return true;
+	if( errno != EEXIST )
+		return false;
+
+	struct stat info;
+	return stat( CW2A( dir ), &info ) == 0 && S_ISDIR( info.st_mode );
 }
 const std::wstring& GetLogsFolder()
 {
