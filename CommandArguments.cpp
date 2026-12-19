@@ -326,7 +326,7 @@ CommandArguments GetCommandArguments( const CommandLine& commandLine )
 	{
 		const std::wstring &arg = commandLine[i];
 		const std::wstring larg = ToLower(arg);
-		if (larg.find(L"/?")==0 || larg.find(L"help")==0) {
+		if (larg == L"/?" || larg == L"/help" || larg == L"help") {
 			Usage();
 		} else if (larg.find(L"/root=")==0) {
 			rootPath = arg.substr(6);
