@@ -83,8 +83,8 @@ CommandLine SplitCommandLine(const wchar_t *line)
 			{
 				result.push_back( arg );
 				arg = L"";
-				continue;
 			}
+			continue;
 		}
 		else if( *i == L'"' )
 		{
